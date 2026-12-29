@@ -1,0 +1,74 @@
+# Hearth small TV guide
+# Once a day, GitHub downloads the big guide files, keeps only the
+# channels listed below, and saves a small file for Hearth to use.
+name: Build Hearth guide
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the small guide
+        run: |
+          cat > /tmp/build.py <<'PY'
+          import gzip, os, shutil, sys, urllib.request
+          import xml.etree.ElementTree as ET
+
+          BASE = os.environ.get("GUIDE_BASE", "https://epgshare01.online/epgshare01/")
+          LOCALS = """
+          KCBD-DT KLBK-DT KAMC-DT KJTV-DT KLCW-DT KMYL-LD KTTZ-DT KLBB-LD
+          KVII-DT KFDA-DT KAMR-DT KCIT-DT KVII-DT2 KACV-DT
+          WFAA-DT KTVT-DT KXAS-DT KDFW-DT KDAF-DT KERA-DT KDFI-DT KTXA-DT
+          KTRK-DT KHOU-DT KPRC-DT KRIV-DT KIAH-DT KUHT-DT KTXH-DT
+          """.split()
+          SPORTS = """
+          ESPN.HD ESPN2.HD ESPNU.HD ESPNEWS.HD FS1.HD FS2.HD NFL.Network.HD
+          NFL.RedZone.HD NBA.TV.HD MLB.Network.HD NHL.Network.HD SEC.Network.HD
+          ACC.Network Big.Ten.Network.HD CBS.Sports.Network.HD Golf.Channel.HD
+          Tennis.Channel.HD TNT.HD TBS.HD truTV.HD USA.Network.HD
+          """.split()
+          SOURCES = [
+              ("epg_ripper_US_LOCALS1.xml.gz", {c + ".us_locals1" for c in LOCALS}),
+              ("epg_ripper_US2.xml.gz", {c + ".us2" for c in SPORTS}),
+          ]
+
+          channels, shows, bad = [], [], False
+          for name, want in SOURCES:
+              req = urllib.request.Request(BASE + name, headers={"User-Agent": "hearth-guide/1.0"})
+              with urllib.request.urlopen(req, timeout=300) as r, open("/tmp/big.gz", "wb") as f:
+                  shutil.copyfileobj(r, f)
+              found = {}
+              with gzip.open("/tmp/big.gz") as f:
+                  it = ET.iterparse(f, events=("start", "end"))
+                  _, root = next(it)
+                  for ev, el in it:
+                      if ev != "end" or el.tag not in ("channel", "programme"):
+                          continue
+                      cid = el.get("id") if el.tag == "channel" else el.get("channel")
+                      if cid in want:
+                          el.tail = "\n"
+                          (channels if el.tag == "channel" else shows).append(ET.tostring(el, encoding="unicode"))
+                          if el.tag == "programme":
+                              found[cid] = found.get(cid, 0) + 1
+                      root.clear()
+              missing = sorted(want - set(found))
+              print(f"{name}: {len(found)} of {len(want)} channels have shows")
+              if missing:
+                  print("  no shows for:", ", ".join(missing))
+              if len(found) < len(want) / 2:
+                  bad = True
+
+          if bad:
+              sys.exit("Too many channels missing. Keeping the old guide.")
+          with gzip.open("hearth-guide.xml.gz", "wt", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n'
