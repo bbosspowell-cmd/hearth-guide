@@ -90,13 +90,13 @@ class TransferServer(private val page: String, private val roots: () -> List<Pai
         if (r.path == "/" && r.method == "GET") return reply(o, 200, "text/html; charset=utf-8", page.toByteArray())
         if (r.path == "/login" && r.method == "POST") {
             synchronized(this) {
-                if (failures >= 10) throw Http(429, "Too many wrong PINs. Reopen Send files on the TV.")
+                if (failures >= 10) throw Http(429, "Too many wrong PINs. Reopen Send files on the ${Dev.name}.")
                 if (!same(r.h["x-pin"], pin)) { failures++; throw Http(403, "That PIN doesn't match") }
             }
             return reply(o, 200, "text/plain", "ok".toByteArray(), cookie)
         }
         val sent = r.h["cookie"]?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("hf=") }?.substring(3)
-        if (!same(sent, token)) throw Http(401, "Enter the PIN shown on the TV")
+        if (!same(sent, token)) throw Http(401, "Enter the PIN shown on the ${Dev.name}")
         when {
             r.path == "/list" && r.method == "GET" -> list(r, o)
             r.path == "/get" && r.method == "GET" -> download(r, o)
@@ -154,7 +154,7 @@ class TransferServer(private val page: String, private val roots: () -> List<Pai
         val name = r.q["name"].orEmpty()
         Ops.nameProblem(name)?.let { throw Http(400, it) }
         val len = r.h["content-length"]?.toLongOrNull()?.takeIf { it >= 0 } ?: throw Http(411, "Missing size")
-        if (len > dir.usableSpace) throw Http(507, "Not enough space on the TV")
+        if (len > dir.usableSpace) throw Http(507, "Not enough space on the ${Dev.name}")
         val d = LocalNode(dir)
         val part = d.child(synchronized(this) { Ops.uniqueName(d, name + Ops.PART).also { File(dir, it).createNewFile() } })
         try {

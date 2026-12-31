@@ -94,7 +94,8 @@ class RemoteTest {
         rail("Photos"); settle(); shot("7-photos"); goTo("Beach", KEYCODE_DPAD_RIGHT, 3)
         rail("Free up space"); settle(); goTo("Big Buck", KEYCODE_DPAD_DOWN); shot("8-space")
     }
-    @Test fun otherScreens() { rail("Apps"); settle(); shot("9-apps"); rail("Send files"); settle(); shot("10-send"); rail("Network"); settle(); shot("11-net"); press(KEYCODE_DPAD_RIGHT); press(KEYCODE_DPAD_UP); goTo("Add a computer", KEYCODE_DPAD_LEFT, 2); press(KEYCODE_DPAD_CENTER); shot("12-add") }
+    @Test fun otherScreens() { rail("Apps"); settle(); shot("9-apps"); rail("Send files"); settle(); shot("10-send"); rail("Network"); settle(); shot("11-net"); press(KEYCODE_DPAD_RIGHT); press(KEYCODE_DPAD_UP); goTo("Add a computer", KEYCODE_DPAD_LEFT, 2); press(KEYCODE_DPAD_CENTER); shot("12-add"); press(KEYCODE_BACK)
+        rail("Online storage"); settle(); press(KEYCODE_DPAD_CENTER); goTo("Google Drive", KEYCODE_DPAD_DOWN, 3); press(KEYCODE_DPAD_CENTER); settle(); goTo("I've added the file", KEYCODE_DPAD_DOWN, 2); shot("13-google") }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -108,5 +109,37 @@ class FirstRunTest {
         val b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888); c.get().window.decorView.draw(Canvas(b)); System.getProperty("shots")?.let { d -> File(d, "0-welcome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         sendKey(c.get().window.decorView, KEYCODE_DPAD_CENTER); ShadowLooper.idleMainLooper()
         assertEquals(listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), shadowOf(c.get()).lastRequestedPermission.requestedPermissions.toList())
+    }
+}
+
+/** The same app on a phone held upright, used by touch. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xhdpi")
+class PhoneTest {
+    private lateinit var c: ActivityController<MainActivity>
+    private fun settle() { repeat(12) { ShadowLooper.idleMainLooper(60, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(25) } }
+    private fun sheet() = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
+    private fun find(v: View, t: String): TextView? = if (!v.isShown) null else if (v is TextView) v.takeIf { it.text.toString() == t } else if (v is ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it), t) } else null
+    private fun on(t: String) = find(sheet() ?: c.get().window.decorView, t)
+    private fun row(t: String): View { var v: View = on(t) ?: throw AssertionError("\"$t\" isn't on screen"); while (!v.isClickable) v = v.parent as View; return v }
+    private fun tap(t: String) { row(t).performClick(); settle() }
+    private fun menu() { c.get().window.decorView.let { d -> ArrayList<View>().also { d.findViewsWithText(it, "Menu", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION) }.first { it.isShown }.performClick() }; settle() }
+    private fun shot(name: String) { val dir = System.getProperty("shots") ?: return; val v = c.get().window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val cv = Canvas(b); v.draw(cv); sheet()?.let { cv.drawColor(0x99000000.toInt()); it.draw(cv) }; File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+
+    @Test fun byTouch() {
+        val app = RuntimeEnvironment.getApplication(); shadowOf(app).grantPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("p"); org.robolectric.shadows.ShadowEnvironment.setIsExternalStorageLegacy(true)
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true); Index.invalidate()
+        val root = Environment.getExternalStorageDirectory(); File(root, "Download").mkdirs(); File(root, "Pictures").mkdirs(); File(root, "Download/A fairly long holiday packing list name.txt").writeText("x")
+        c = Robolectric.buildActivity(MainActivity::class.java).setup(); settle()
+        assertNotNull(on("This phone")); assertNull(on("Online storage")); shot("p1-home")
+        tap("Download"); row("A fairly long holiday packing list name.txt").performLongClick(); settle(); shot("p2-menu"); tap("Share")
+        assertEquals(android.content.Intent.ACTION_CHOOSER, shadowOf(c.get()).nextStartedActivity.action)
+        c.get().onBackPressedDispatcher.onBackPressed(); settle(); assertNotNull(on("Pictures"))
+        menu(); shot("p3-drawer"); tap("Online storage"); assertNull(on("Recycle bin")); tap("Connect"); tap("Google Drive"); shot("p4-google"); assertNotNull(on("1. Open the steps")); assertNotNull(on("2. Choose the file")); tap("Not now")
+        menu(); tap("Send files"); shot("p5-send")
+        c.get().onBackPressedDispatcher.onBackPressed(); settle(); assertNotNull(on("Pictures")); assertFalse(c.get().isFinishing)
+        c.get().onBackPressedDispatcher.onBackPressed(); assertTrue(c.get().isFinishing)
     }
 }

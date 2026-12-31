@@ -66,6 +66,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var jobPill: LinearLayout
     private val prefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
 
+    private val homeIcon get() = if (Dev.isTv) R.drawable.ic_tv else R.drawable.ic_phone
+    private lateinit var left: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var scrim: View
+    private lateinit var menuButton: ImageView
+    /** Phones held upright: the side menu slides over the files instead of sitting beside them. */
+    private var narrow = false
     private var place: Place = Place.Gate
     private val adapter = Rows()
     private var rows = emptyList<Row>()
@@ -93,7 +100,7 @@ class MainActivity : ComponentActivity() {
         rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(24), dp(12), dp(12)) }
         railScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(36)); isFocusable = false; addView(rail) }
         jobPill = pill(R.drawable.ic_refresh, "Working", " ", C.raised) { jobMenu() }.apply { visibility = View.GONE }
-        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.rail); addView(railScroll, lp(MATCH, 0, 1f)); addView(jobPill, lp(MATCH, WRAP, l = dp(12), r = dp(12), b = dp(20))) }
+        left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.rail); addView(railScroll, lp(MATCH, 0, 1f)); addView(jobPill, lp(MATCH, WRAP, l = dp(12), r = dp(12), b = dp(20))) }
 
         title = text("", 24f, bold = true, lines = 1).apply { ellipsize = android.text.TextUtils.TruncateAt.START }
         info = text("", 13f, C.dim, lines = 1)
@@ -105,9 +112,11 @@ class MainActivity : ComponentActivity() {
         empty = text("", 16f, C.dim).apply { setPadding(dp(12), dp(24), dp(40), 0) }
         custom = FrameLayout(this)
         hint = text("", 12f, C.dim, lines = 1)
+        menuButton = icon(R.drawable.ic_menu, 24, tint(C.ink, C.onFocus)).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); background = focusBg(); isFocusable = true; this.contentDescription = "Menu"; visibility = View.GONE; setOnClickListener { drawer(true) } }
+        scrim = View(this).apply { setBackgroundColor(0x99000000.toInt()); visibility = View.GONE; setOnClickListener { drawer(false) }; contentDescription = "Close menu" }
         val middle = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(12), 0)
-            addView(title, lp(MATCH, WRAP, l = dp(12))); addView(info, lp(MATCH, WRAP, l = dp(12), b = dp(8)))
+            orientation = LinearLayout.VERTICAL; if (Dev.isTv) setPadding(dp(20), dp(24), dp(12), 0) else setPadding(dp(4), dp(8), dp(4), 0)
+            addView(LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; addView(menuButton, lp(dp(48), dp(48))); addView(title, lp(0, WRAP, 1f, l = dp(12))) }, lp(MATCH, WRAP)); addView(info, lp(MATCH, WRAP, l = dp(12), b = dp(8)))
             addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; isFocusable = false; addView(tools) }, lp(MATCH, WRAP, b = dp(6)))
             addView(FrameLayout(context).apply { addView(list, MATCH, MATCH); addView(empty, MATCH, WRAP); addView(custom, MATCH, MATCH) }, lp(MATCH, 0, 1f))
             addView(hint, lp(MATCH, WRAP, l = dp(12), t = dp(6), b = dp(18)))
@@ -120,15 +129,34 @@ class MainActivity : ComponentActivity() {
         }
         toast = text("", 15f, C.onFocus, bold = true, lines = 2).apply { background = round(C.ember, 10); setPadding(dp(18), dp(10), dp(18), dp(10)); visibility = View.GONE }
         setContentView(FrameLayout(this).apply {
-            addView(LinearLayout(context).apply { addView(left, lp(dp(212), MATCH)); addView(middle, lp(0, MATCH, 1f)); addView(preview, lp(dp(232), MATCH)) }, MATCH, MATCH)
+            content = LinearLayout(context).apply { addView(middle, lp(0, MATCH, 1f)); addView(preview, lp(dp(232), MATCH)) }
+            addView(content, MATCH, MATCH); addView(scrim, MATCH, MATCH); addView(this@MainActivity.left, FrameLayout.LayoutParams(dp(212), MATCH))
             addView(toast, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(36), dp(28)) })
         })
 
+        if (!Dev.isTv) { window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); window.statusBarColor = C.bg; window.navigationBarColor = C.bg }
+        fit()
         onBackPressedDispatcher.addCallback(this) { back() }
         val f = IntentFilter().apply { listOf(Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL).forEach { addAction(it) }; addDataScheme("file") }
         registerReceiver(media, f)
         buildRail(); show(Place.Gate, true)
     }
+
+    private fun fit() {
+        narrow = !Dev.isTv && resources.configuration.screenWidthDp < 600
+        (content.layoutParams as FrameLayout.LayoutParams).leftMargin = if (narrow) 0 else dp(212)
+        left.layoutParams = left.layoutParams.apply { width = dp(if (narrow) 270 else 212) }
+        menuButton.visibility = if (narrow) View.VISIBLE else View.GONE
+        drawer(false)
+    }
+    private fun drawer(open: Boolean) { left.visibility = if (!narrow || open) View.VISIBLE else View.GONE; scrim.visibility = if (narrow && open) View.VISIBLE else View.GONE }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c); fit()
+        (list.layoutManager as? GridLayoutManager)?.spanCount = columns()
+        // The QR code sits beside or above the text; moving it must not change the PIN mid-transfer.
+        custom.findViewWithTag<LinearLayout>("send")?.orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+    }
+    private fun columns() = if (Dev.isTv) 4 else ((resources.configuration.screenWidthDp - if (narrow) 0 else 212) / 170).coerceIn(2, 6)
 
     override fun onStart() {
         super.onStart()
@@ -170,9 +198,9 @@ class MainActivity : ComponentActivity() {
         val had = rail.focusedChild?.tag
         rail.removeAllViews()
         fun head(s: String) = rail.addView(text(s, 12f, C.dim, bold = true), lp(MATCH, WRAP, l = dp(12), t = dp(if (rail.childCount == 0) 0 else 14), b = dp(4)))
-        fun item(key: String, ic: Int, label: String, sub: String? = null, go: () -> Unit) = rail.addView(pill(ic, label, sub) { if (allowed()) { picking = false; picked.clear(); go() } }.apply { tag = key }, lp(MATCH, WRAP))
+        fun item(key: String, ic: Int, label: String, sub: String? = null, go: () -> Unit) = rail.addView(pill(ic, label, sub) { if (allowed()) { picking = false; picked.clear(); drawer(false); go() } }.apply { tag = key }, lp(MATCH, WRAP))
         head("Drives")
-        Drives.all().forEach { v -> item(v.root.path, if (v.removable) R.drawable.ic_usb else R.drawable.ic_tv, v.name, "${Format.size(v.free)} free") { openDrive(v, true) } }
+        Drives.all().forEach { v -> item(v.root.path, if (v.removable) R.drawable.ic_usb else homeIcon, v.name, "${Format.size(v.free)} free") { openDrive(v, true) } }
         item("net", R.drawable.ic_net, "Network") { show(Place.Net, true) }
         item("cloud", R.drawable.ic_cloud, "Online storage") { show(Place.Cloud, true) }
         head("Library")
@@ -224,7 +252,9 @@ class MainActivity : ComponentActivity() {
             val keys = rs.mapTo(HashSet()) { it.key }; picked.keys.retainAll(keys)
             setRows(rs); buildTools()
             val inContent = tools.hasFocus() || list.hasFocus() || currentFocus == null || !rail.hasFocus() || (fresh && rail.focusedChild?.tag == p.railKey)
-            if (focus && inContent) {
+            if (list.isInTouchMode) {
+                if (fresh) list.scrollToPosition(rs.indexOfFirst { it.key == focusKey }.coerceAtLeast(0))
+            } else if (focus && inContent) {
                 val at = rs.indexOfFirst { it.key == focusKey }.let { if (it >= 0) it else if (fresh) 0 else oldPos.coerceIn(0, maxOf(rs.lastIndex, 0)) }
                 if (rs.isEmpty()) tools.getChildAt(0)?.requestFocus() ?: focusRail() else focusRow(at)
             }
@@ -233,7 +263,7 @@ class MainActivity : ComponentActivity() {
 
     private fun emptyText(p: Place) = when (p) {
         is Place.Folder -> "This folder is empty."
-        is Place.Library -> "No ${p.kind.label.lowercase()} found on this TV or its drives."
+        is Place.Library -> "No ${p.kind.label.lowercase()} found on this ${Dev.name} or its drives."
         is Place.Search -> "Nothing found with that name."
         Place.Cloud -> "Choose Connect to add Google Drive, Google Cloud Storage or Amazon S3."
         Place.Bin -> "The recycle bin is empty. Files you delete wait here until you empty it."
@@ -268,7 +298,7 @@ class MainActivity : ComponentActivity() {
 
     private fun space(): Pair<String, List<Row>> {
         val files = Index.files(); val out = mutableListOf<Row>()
-        Drives.all().forEach { v -> out += Row("d${v.root}", if (v.removable) R.drawable.ic_usb else R.drawable.ic_tv, v.name, "${Format.size(v.free)} free of ${Format.size(v.total)}", "", bar = if (v.total > 0) 1f - v.free.toFloat() / v.total else 0f) { openDrive(v, true) } }
+        Drives.all().forEach { v -> out += Row("d${v.root}", if (v.removable) R.drawable.ic_usb else homeIcon, v.name, "${Format.size(v.free)} free of ${Format.size(v.total)}", "", bar = if (v.total > 0) 1f - v.free.toFloat() / v.total else 0f) { openDrive(v, true) } }
         val bin = Trash.list(Drives.all().map { it.root })
         if (bin.isNotEmpty()) out += Row("bin", R.drawable.ic_trash, "Recycle bin", "Empty it to free space", runCatching { Format.size(Ops.measure(bin.map { it.item }, Progress())) }.getOrDefault("")) { show(Place.Bin, true) }
         files.filter { it.size >= 1024 * 1024 }.sortedByDescending { it.size }.take(100).forEach { out += Row(it.path, Kind.of(it.name).icon, it.name, nodeRow(it, true).sub, Format.size(it.size), it, menu = { nodeMenu(listOf(it)) }) { nodeMenu(listOf(it)) } }
@@ -280,7 +310,7 @@ class MainActivity : ComponentActivity() {
         val found = Servers.discover().filter { h -> saved.none { it.host == h } }
         return (if (found.isEmpty() && saved.isEmpty()) "No computers sharing files were found. Turn on file sharing, or add one by address." else "Computers and drives that share files on your Wi-Fi") to
             saved.map { s -> Row("s${s.host}", R.drawable.ic_net, s.name, s.host, menu = { serverMenu(s) }) { openServer(s) } } +
-            found.map { h -> Row("f$h", R.drawable.ic_net, h, "Found on your network. OK to sign in") { addServer(h) } }
+            found.map { h -> Row("f$h", R.drawable.ic_net, h, "Found on your network. ${if (Dev.isTv) "OK" else "Tap"} to sign in") { addServer(h) } }
     }
     private fun openServer(s: Server) = show(Place.Folder("net", s.name, listOf(SmbNode.open(s)), true), true)
     private fun serverMenu(s: Server) = Sheets.actions(this, s.name, s.host, listOf(Action(R.drawable.ic_rename, "Change sign-in") { addServer(s.host, s) }, Action(R.drawable.ic_trash, "Forget this computer") { Bg.run({ Servers.remove(s) }) { reload() } }))
@@ -299,9 +329,9 @@ class MainActivity : ComponentActivity() {
     // ---- Online storage ----
 
     private fun openCloud(a: Account) = show(Place.Folder("cloud", a.name, listOf(a.open())), true)
-    private fun forget(a: Account) = Sheets.actions(this, "Remove ${a.name}?", "This TV forgets the sign-in. Your files stay online.", listOf(Action(R.drawable.ic_restore, "Keep") {}, Action(R.drawable.ic_close, "Remove") { Accounts.remove(a); reload() }))
+    private fun forget(a: Account) = Sheets.actions(this, "Remove ${a.name}?", "This ${Dev.name} forgets the sign-in. Your files stay online.", listOf(Action(R.drawable.ic_restore, "Keep") {}, Action(R.drawable.ic_close, "Remove") { Accounts.remove(a); reload() }))
     private fun connect() = Sheets.actions(this, "Connect online storage", "Each one needs a short one-time setup, explained in the app's guide.", listOf(
-        Action(R.drawable.ic_cloud, "Google Drive", "Backs up files from this TV") { googleStart() },
+        Action(R.drawable.ic_cloud, "Google Drive", "Backs up files from this ${Dev.name}") { googleStart() },
         Action(R.drawable.ic_cloud, "Amazon S3", "Paid storage from Amazon Web Services") { bucket("s3") },
         Action(R.drawable.ic_cloud, "Google Cloud Storage", "Paid storage buckets, not Google Drive") { bucket("gcs") })).let { }
     private fun bucket(type: String) {
@@ -316,11 +346,29 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun check(a: Account) = Bg.run({ a.open().list(); Accounts.put(a) }) { r -> if (!isDestroyed) r.onSuccess { openCloud(a) }.onFailure { Sheets.message(this, "Couldn't connect", it.message ?: "Something went wrong") } }
-    private fun googleStart() { toast("Looking for your Google sign-in file…"); Bg.run({ Accounts.googleFile()?.let { it to Drive.begin(it.first) } }) { r ->
+    private val guide = "https://github.com/bbosspowell-cmd/hearth-guide/blob/main/hearth-files/README.md#google-drive-free"
+    private fun browse(url: String) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: android.content.ActivityNotFoundException) { Sheets.message(this, "Open this address", url) } }
+    /** Google only shows a sign-in for apps registered with it, and a home-made app has to be registered by its owner. */
+    private fun googleSetup() {
+        if (Dev.isTv) Sheets.actions(this, "Set up Google Drive", "Google only lets registered apps sign in, so there's a free one-time step. It takes about 10 minutes on a phone or computer:\n\n1. Open github.com/bbosspowell-cmd/hearth-guide, then the hearth-files folder. Follow \"Google Drive\" there.\n\n2. You'll download a file whose name starts with client_secret. Put it on this TV with Send files.\n\n3. Come back here for a sign-in code.", listOf(
+            Action(R.drawable.ic_check, "I've added the file") { googleStart() }, Action(R.drawable.ic_send, "Open Send files") { show(Place.Send, true) }, Action(R.drawable.ic_close, "Not now") {}))
+        else Sheets.actions(this, "Google Drive", "Quickest way: press and hold a file, choose Share, then Drive. That uses the Google Drive app you already have, with no setup.\n\nTo open Drive as a folder inside Hearth Files, Google needs a free one-time registration, about 10 minutes.", listOf(
+            Action(R.drawable.ic_open, "1. Open the steps", "They end with a file to download") { browse(guide) },
+            Action(R.drawable.ic_folder, "2. Choose the file", "Its name starts with client_secret") { try { pickFile.launch(arrayOf("*/*")) } catch (e: android.content.ActivityNotFoundException) { googleStart() } },
+            Action(R.drawable.ic_close, "Not now") {}))
+    }
+    private val pickFile: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) Bg.run({ contentResolver.openInputStream(u)!!.use { i -> val b = ByteArray(20_000); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; Accounts.saveGoogle(String(b, 0, n)) } }) { r ->
+            if (isDestroyed) return@run
+            if (r.getOrDefault(false)) googleStart() else Sheets.actions(this, "That isn't the right file", "Pick the file you downloaded from Google. Its name starts with client_secret and ends with .json.", listOf(Action(R.drawable.ic_folder, "Choose again") { pickFile.launch(arrayOf("*/*")) }, Action(R.drawable.ic_close, "Not now") {}))
+        }
+    }
+    private fun googleStart() { toast("Checking…"); Bg.run({ Accounts.googleFile()?.let { it to Drive.begin(it.first) } }) { r ->
         if (isDestroyed) return@run
-        val (id, j) = r.getOrElse { return@run Sheets.message(this, "Google didn't accept the sign-in file", "Check that its type is \"TVs and Limited Input devices\", and that the TV is online.").let { } } ?: return@run Sheets.message(this, "One step first", "Create a free Google sign-in file by following the app's guide. Its name starts with client_secret. Put it on this TV with Send files, then come back here.").let { }
+        val (id, j) = r.getOrElse { e -> return@run Sheets.actions(this, "Couldn't start the Google sign-in", if (e is Http.Bad) "Google turned down the client_secret file. Check that you chose the type \"TVs and Limited Input devices\"." else e.message ?: "Check your internet connection.", listOf(Action(R.drawable.ic_refresh, "Try again") { googleStart() }, Action(R.drawable.ic_info, "Show the steps") { googleSetup() }, Action(R.drawable.ic_close, "Close") {})).let { } } ?: return@run googleSetup()
         var open = true
-        val d = Sheets.actions(this, "Enter this code:  ${j.getString("user_code")}", "On your phone or computer, go to\n${j.optString("verification_url", "google.com/device")}\nand type the code above. This screen moves on by itself.", listOf(Action(R.drawable.ic_close, "Cancel") {}))
+        val d = Sheets.actions(this, "Enter this code:  ${j.getString("user_code")}", (if (Dev.isTv) "On your phone or computer, go to\n${j.optString("verification_url", "google.com/device")}\nand type the code above." else "Choose Sign in below, and paste or type the code above. Then come back here.") + " This screen moves on by itself.", listOfNotNull(if (Dev.isTv) null else Action(R.drawable.ic_open, "Sign in with Google", "Copies the code for you", stay = true) {
+            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("code", j.getString("user_code"))); browse(j.optString("verification_url", "https://www.google.com/device")) }, Action(R.drawable.ic_close, "Cancel") {}))
         d.setOnDismissListener { open = false }
         var wait = j.optLong("interval", 5); val end = System.currentTimeMillis() + j.optLong("expires_in", 1800) * 1000
         fun again() { Bg.main.postDelayed({ if (open && !isDestroyed) Bg.run({ Drive.poll(id.first, id.second, j.getString("device_code")) }) { p ->
@@ -343,7 +391,7 @@ class MainActivity : ComponentActivity() {
         }
         return Format.count(l.size, "app") to l.map { (a, go, system) ->
             val name = a.loadLabel(pm).toString()
-            Row(a.packageName, R.drawable.ic_apk, name, if (system) "Came with the TV" else a.packageName, Format.size(File(a.sourceDir).length()), picture = runCatching { a.loadIcon(pm) }.getOrNull()) {
+            Row(a.packageName, R.drawable.ic_apk, name, if (system) "Came with the ${Dev.name}" else a.packageName, Format.size(File(a.sourceDir).length()), picture = runCatching { a.loadIcon(pm) }.getOrNull()) {
                 Sheets.actions(this, name, null, listOfNotNull(
                     go?.let { Action(R.drawable.ic_play, "Open") { startActivity(it) } },
                     if (system || a.packageName == packageName) null else Action(R.drawable.ic_trash, "Uninstall") { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${a.packageName}"))) },
@@ -377,26 +425,26 @@ class MainActivity : ComponentActivity() {
 
     private fun stopServer() { server?.stop(); server = null; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     private fun sendScreen() {
-        stopServer(); info.text = "Move files between this TV and a phone or computer"
+        stopServer(); info.text = "Move files between this ${Dev.name} and another device"
         val ip = Servers.myAddress()?.hostAddress
-        if (ip == null) { empty.text = "This TV isn't connected to a network. Connect to Wi-Fi, then open Send files again."; focusRail(); return }
-        val s = TransferServer(assets.open("send.html").use { it.readBytes().decodeToString() }, { Drives.all().map { it.name to it.root } }) { f -> Index.invalidate(); Bg.main.post { toast("Received ${f.name}") } }
+        if (ip == null) { empty.text = "This ${Dev.name} isn't connected to a network. Connect to Wi-Fi, then open Send files again."; focusRail(); return }
+        val s = TransferServer(assets.open("send.html").use { it.readBytes().decodeToString().replace("{device}", Dev.name) }, { Drives.all().map { it.name to it.root } }) { f -> Index.invalidate(); Bg.main.post { toast("Received ${f.name}") } }
         Bg.run({ s.start(); qr("http://$ip:${s.port}/?k=${s.token}", dp(190)) }) { r ->
             if (place !is Place.Send || isDestroyed || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) { s.stop(); return@run }
             val bm = r.getOrElse { s.stop(); empty.text = "Couldn't start. ${it.message}"; return@run }
             stopServer(); server = s; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             custom.removeAllViews()
-            custom.addView(LinearLayout(this).apply {
-                setPadding(dp(12), dp(14), 0, 0)
-                addView(ImageView(context).apply { setImageBitmap(bm); setPadding(dp(8), dp(8), dp(8), dp(8)); background = round(-1, 10); contentDescription = "QR code" }, lp(dp(206), dp(206), r = dp(28)))
+            custom.addView(ScrollView(this).apply { isFocusable = false; addView(LinearLayout(context).apply {
+                tag = "send"; orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(dp(12), dp(14), dp(12), dp(24))
+                addView(ImageView(context).apply { setImageBitmap(bm); setPadding(dp(8), dp(8), dp(8), dp(8)); background = round(-1, 10); contentDescription = "QR code" }, lp(dp(206), dp(206), r = dp(28), b = dp(18)))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(text("On a phone", 13f, C.ember, bold = true)); addView(text("Scan this code with the camera.", 17f), lp(MATCH, WRAP, b = dp(16)))
-                    addView(text("On a computer", 13f, C.ember, bold = true)); addView(text("Open this address in a browser:", 17f)); addView(text("http://$ip:${s.port}", 22f, bold = true), lp(MATCH, WRAP, b = dp(6)))
+                    addView(text(if (Dev.isTv) "On a phone" else "On another phone", 13f, C.ember, bold = true)); addView(text("Scan this code with the camera.", 17f), lp(MATCH, WRAP, b = dp(16)))
+                    addView(text(if (Dev.isTv) "On a computer" else "On a computer or TV", 13f, C.ember, bold = true)); addView(text("Open this address in a browser:", 17f)); addView(text("http://$ip:${s.port}", 22f, bold = true), lp(MATCH, WRAP, b = dp(6)))
                     addView(text("Then enter PIN  ${s.pin}", 22f, bold = true), lp(MATCH, WRAP, b = dp(16)))
-                    addView(text("Both need to be on the same Wi-Fi as this TV. Use this on your home network, not public Wi-Fi. It turns off when you leave this screen.", 13f, C.dim))
-                }, lp(0, WRAP, 1f))
-            })
+                    addView(text("Both need to be on the same Wi-Fi as this ${Dev.name}. Use this on your home network, not public Wi-Fi. It turns off when you leave this screen.", 13f, C.dim))
+                }, lp(WRAP, WRAP))
+            }) })
         }
         focusRail()
     }
@@ -407,6 +455,7 @@ class MainActivity : ComponentActivity() {
 
     // ---- Toolbar ----
 
+    private val hold get() = if (Dev.isTv) "Hold OK" else "Press and hold"
     private fun buildTools() {
         val at = tools.focusedChild?.let { tools.indexOfChild(it) } ?: -1
         tools.removeAllViews()
@@ -430,7 +479,7 @@ class MainActivity : ComponentActivity() {
         }
         (tools.parent as View).visibility = if (tools.childCount == 0) View.GONE else View.VISIBLE
         if (at >= 0) tools.getChildAt(at.coerceAtMost(tools.childCount - 1))?.requestFocus()
-        hint.text = when { p is Place.Gate || p is Place.Send -> ""; picking -> "OK picks or unpicks.  Up to the buttons when you're ready."; p is Place.Folder || p is Place.Library || p is Place.Search -> "Hold OK for copy, move, delete and more"; p is Place.Net -> "Hold OK on a saved computer to change it"; p is Place.Cloud -> "Hold OK on an account to remove it"; else -> "" }
+        hint.text = when { p is Place.Gate || p is Place.Send -> ""; picking -> if (Dev.isTv) "OK picks or unpicks.  Up to the buttons when you're ready." else "Tap to pick or unpick, then use the buttons above."; p is Place.Folder || p is Place.Library || p is Place.Search -> "$hold for copy, move, delete and more"; p is Place.Net -> "$hold on a saved computer to change it"; p is Place.Cloud -> "$hold on an account to remove it"; else -> "" }
     }
     @SuppressLint("NotifyDataSetChanged")
     private fun refreshPicks() { buildTools(); for (i in 0 until list.childCount) (list.getChildViewHolder(list.getChildAt(i)) as Holder).mark() }
@@ -469,6 +518,7 @@ class MainActivity : ComponentActivity() {
         Sheets.actions(this, one?.name ?: Format.count(ns.size, "item"), null, listOfNotNull(
             if (one != null && one.isDir.not() && Kind.of(one.name) == Kind.APK) Action(R.drawable.ic_apk, "Install") { install(one) } else null,
             if (one != null && Kind.ext(one.name) == "zip" && here != null && here !is CloudNode) Action(R.drawable.ic_zip, "Extract here") { job("Extracting ${one.name}", "Extracted ${one.name}") { p -> Ops.unzip(one, here, p); Ops.Result() } } else null,
+            if (!Dev.isTv && local && ns.none { it.isDir }) Action(R.drawable.ic_share, "Share", "To Google Drive, email and other apps") { if (picking) stopPicking(); Viewer.share(this, ns.map { (it as LocalNode).file }) } else null,
             Action(R.drawable.ic_copy, "Copy") { take(false) },
             Action(R.drawable.ic_move, "Move") { take(true) },
             one?.let { Action(R.drawable.ic_rename, "Rename") { rename(it) } },
@@ -503,7 +553,7 @@ class MainActivity : ComponentActivity() {
         val what = ns.singleOrNull()?.name ?: Format.count(ns.size, "item")
         val forever = Action(R.drawable.ic_close, "Delete forever", "Can't be undone") { endPick(); job("Deleting $what", "Deleted $what") { p -> each(ns) { Ops.deleteTree(it, p) } } }
         if (ns.all { it is DriveNode }) return run { Sheets.actions(this, "Delete $what?", "It moves to Google Drive's own trash, which keeps things for 30 days.", listOf(Action(R.drawable.ic_restore, "Keep") {}, Action(R.drawable.ic_trash, "Delete") { endPick(); job("Deleting $what", "Deleted $what") { p -> each(ns) { Ops.deleteTree(it, p) } } })) }
-        if (!local) return run { Sheets.actions(this, "Delete $what?", "Files that aren't on this TV don't go to the recycle bin.", listOf(Action(R.drawable.ic_restore, "Keep") {}, forever)) }
+        if (!local) return run { Sheets.actions(this, "Delete $what?", "Files that aren't on this ${Dev.name} don't go to the recycle bin.", listOf(Action(R.drawable.ic_restore, "Keep") {}, forever)) }
         Sheets.actions(this, "Delete $what?", null, listOf(
             Action(R.drawable.ic_trash, "Move to recycle bin", "You can get it back later") { endPick(); job("Deleting $what", "Moved $what to the recycle bin") { each(ns) { n -> val f = (n as LocalNode); Trash.put(f, Drives.rootOf(f.file) ?: throw java.io.IOException("That drive is gone")) } } }, forever))
     }
@@ -538,7 +588,7 @@ class MainActivity : ComponentActivity() {
         Action(R.drawable.ic_close, "Delete forever", "Can't be undone") { job("Deleting ${e.item.name}", "Deleted ${e.item.name}") { p -> Trash.destroy(e, p); Ops.Result() } })).let { }
     private fun emptyBin() = Sheets.actions(this, "Empty the recycle bin?", "Everything in it will be gone for good.", listOf(Action(R.drawable.ic_restore, "Keep") {},
         Action(R.drawable.ic_trash, "Empty the bin") { job("Emptying the bin", "The recycle bin is empty") { p -> Ops.Result().also { r -> Trash.list(Drives.all().map { it.root }).forEach { e -> try { Trash.destroy(e, p) } catch (x: Cancelled) { throw x } catch (x: java.io.IOException) { r.errors += "${e.item.name}: ${Ops.explain(x)}" } } } } }))
-    private fun askSearch() = Sheets.form(this, "Search", "Looks through the TV and every plugged-in drive.", "Search", listOf(Sheets.Field("Part of the file's name"))) { v -> if (v[0].isEmpty()) "Type something to look for" else { show(Place.Search(v[0]), true); null } }
+    private fun askSearch() = Sheets.form(this, "Search", "Looks through the ${Dev.name} and every plugged-in drive.", "Search", listOf(Sheets.Field("Part of the file's name"))) { v -> if (v[0].isEmpty()) "Type something to look for" else { show(Place.Search(v[0]), true); null } }
 
     // ---- Progress and messages ----
 
@@ -557,7 +607,7 @@ class MainActivity : ComponentActivity() {
     private fun toast(s: String) { toast.text = s; toast.visibility = View.VISIBLE; toast.announceForAccessibility(s); Bg.main.removeCallbacks(untoast); Bg.main.postDelayed(untoast, 4000) }
 
     private fun setPreview(n: Node?) {
-        val on = !gridOn() && (place is Place.Folder || place is Place.Library || place is Place.Search || place is Place.Space || place is Place.Bin)
+        val on = Dev.isTv && !gridOn() && (place is Place.Folder || place is Place.Library || place is Place.Search || place is Place.Space || place is Place.Bin)
         preview.visibility = if (on) View.VISIBLE else View.GONE
         Thumbs.clear(pvImage)
         pvImage.visibility = if (n == null) View.INVISIBLE else View.VISIBLE
@@ -573,17 +623,21 @@ class MainActivity : ComponentActivity() {
     private fun back() {
         val f = place as? Place.Folder
         when {
+            narrow && scrim.visibility == View.VISIBLE -> drawer(false)
             picking -> stopPicking()
             f != null && f.trail.size > 1 -> show(Place.Folder(f.railKey, f.rootName, f.trail.dropLast(1), f.server), true, f.trail.last().path)
             f != null && f.server -> show(Place.Net, true)
             f != null && f.railKey == "cloud" -> show(Place.Cloud, true)
-            !railScroll.hasFocus() && place !is Place.Gate -> focusRail()
+            // By touch there's no highlight to move, so Back returns to the main folder and then leaves.
+            list.isInTouchMode && place !is Place.Gate && f?.railKey != Drives.all().first().root.path -> openDrive(Drives.all().first(), true)
+            !list.isInTouchMode && !railScroll.hasFocus() && place !is Place.Gate -> { drawer(true); focusRail() }
             else -> finish()
         }
     }
     private fun focusedPos(): Int = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: -1
     private fun focusedRow(): Row? = rows.getOrNull(focusedPos())
     private fun focusRow(i: Int, tries: Int = 4) {
+        if (list.isInTouchMode) return
         if (rows.isEmpty()) { tools.getChildAt(0)?.requestFocus() ?: focusRail(); return }
         val at = i.coerceIn(0, rows.lastIndex)
         list.findViewHolderForAdapterPosition(at)?.let { if (it.itemView.requestFocus()) return }
@@ -619,7 +673,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("NotifyDataSetChanged")
     private fun setRows(r: List<Row>) {
         val grid = gridOn()
-        if ((list.layoutManager is GridLayoutManager) != grid || list.layoutManager == null) list.layoutManager = if (grid) GridLayoutManager(this, 4) else LinearLayoutManager(this)
+        if ((list.layoutManager is GridLayoutManager) != grid || list.layoutManager == null) list.layoutManager = if (grid) GridLayoutManager(this, columns()) else LinearLayoutManager(this)
         rows = r; lastPos = 0; adapter.grid = grid; adapter.notifyDataSetChanged()
         if (r.isEmpty()) list.scrollToPosition(0)
     }

@@ -11,8 +11,10 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import android.widget.FrameLayout
@@ -37,6 +39,20 @@ import androidx.media3.ui.PlayerView
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import kotlin.math.abs
+
+/** Calls [side] with 1 or -1 for a sideways swipe, and [tap] for a tap. */
+private class Swipes(a: Activity, side: (Int) -> Unit, tap: () -> Unit = {}) {
+    private val d = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+        override fun onSingleTapUp(e: MotionEvent): Boolean { tap(); return true }
+        override fun onFling(from: MotionEvent?, to: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (abs(vx) < abs(vy) * 1.5f) return false
+            side(if (vx < 0) 1 else -1); return true
+        }
+    })
+    fun see(e: MotionEvent) = d.onTouchEvent(e)
+}
 
 object Viewer {
     var items: List<Node> = emptyList(); var start = 0
@@ -68,10 +84,18 @@ object Viewer {
         return File(d, n.name)
     }
 
+    /** Hands files to another app, such as Google Drive, email or Quick Share. */
+    fun share(a: Activity, files: List<File>) {
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(a, "com.hearth.files.share", it) })
+        val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).setType(mime(files[0].name)).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        i.clipData = android.content.ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        a.startActivity(Intent.createChooser(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+
     fun external(a: Activity, f: File, install: Boolean = false) {
         val uri = FileProvider.getUriForFile(a, "com.hearth.files.share", f)
         val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (install) "application/vnd.android.package-archive" else mime(f.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try { a.startActivity(if (install) i else Intent.createChooser(i, "Open with")) } catch (e: ActivityNotFoundException) { Sheets.message(a, "No app for this", "Nothing on this TV can open ${f.name}.") }
+        try { a.startActivity(if (install) i else Intent.createChooser(i, "Open with")) } catch (e: ActivityNotFoundException) { Sheets.message(a, "No app for this", "Nothing on this ${Dev.name} can open ${f.name}.") }
     }
 }
 
@@ -172,11 +196,13 @@ class ImageActivity : Activity() {
         setContentView(FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(img, MATCH, MATCH); addView(cap, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(28) }) })
         load()
     }
+    private val swipes by lazy { Swipes(this, { go(it) }) { show = !show; load() } }
+    override fun onTouchEvent(e: MotionEvent) = swipes.see(e)
     private fun go(d: Int) { i = (i + d + items.size) % items.size; turn = 0f; load() }
     private fun caption(s: String) { cap.text = s; cap.animate().cancel(); cap.alpha = 1f; Bg.main.removeCallbacks(hide); Bg.main.postDelayed(hide, 4000) }
     private fun load() {
         Bg.main.removeCallbacks(next); val at = i
-        caption("${items[at].name}   ${at + 1} of ${items.size}   " + if (show) "Slideshow on. OK stops it" else "OK: slideshow   Up: rotate")
+        caption("${items[at].name}   ${at + 1} of ${items.size}   " + if (show) if (Dev.isTv) "Slideshow on. OK stops it" else "Slideshow on. Tap to stop" else if (Dev.isTv) "OK: slideshow   Up: rotate" else "Swipe for more. Tap: slideshow")
         Bg.run({ Pictures.decode(items[at], 1920, 1080) }) { r ->
             if (isDestroyed || at != i) return@run
             val bm = r.getOrNull(); img.rotation = 0f; img.scaleX = 1f; img.scaleY = 1f; img.setImageBitmap(bm)
@@ -205,7 +231,7 @@ class ReaderActivity : Activity() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); val n = Viewer.items.getOrNull(Viewer.start) ?: return finish()
-        val body = text("Opening…", 16f).apply { setPadding(dp(48), dp(27), dp(48), dp(48)) }
+        val body = text("Opening…", 16f).apply { setPadding(dp(if (Dev.isTv) 48 else 18), dp(27), dp(if (Dev.isTv) 48 else 18), dp(48)) }
         scroll = ScrollView(this).apply { setBackgroundColor(C.bg); addView(body, MATCH, WRAP) }
         setContentView(scroll); scroll.requestFocus()
         if (Kind.ext(n.name) != "pdf") return Bg.run({
@@ -221,13 +247,17 @@ class ReaderActivity : Activity() {
             addContentView(label, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(36), dp(24)) }); draw()
         }
     }
+    private fun turn(by: Int) { val d = pdf ?: return; if (page + by in 0 until d.pageCount) { page += by; draw() } }
+    private val swipes by lazy { Swipes(this, { turn(it) }) }
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { swipes.see(e); return super.dispatchTouchEvent(e) }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); draw() }
     private fun draw() {
         val d = pdf ?: return
         d.openPage(page).use { p ->
-            val w = resources.displayMetrics.widthPixels * 3 / 4; val bm = Bitmap.createBitmap(w, (w.toLong() * p.height / p.width).toInt().coerceIn(1, 6000), Bitmap.Config.ARGB_8888)
-            bm.eraseColor(Color.WHITE); p.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); img.setImageBitmap(bm); img.setPadding(w / 6, 0, w / 6, 0)
+            val w = resources.displayMetrics.widthPixels.let { if (Dev.isTv) it * 3 / 4 else it }; val bm = Bitmap.createBitmap(w, (w.toLong() * p.height / p.width).toInt().coerceIn(1, 6000), Bitmap.Config.ARGB_8888)
+            bm.eraseColor(Color.WHITE); p.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); img.setImageBitmap(bm); if (Dev.isTv) img.setPadding(w / 6, 0, w / 6, 0)
         }
-        label.text = "Page ${page + 1} of ${d.pageCount}   ◀ ▶ turn the page"; scroll.scrollTo(0, 0)
+        label.text = "Page ${page + 1} of ${d.pageCount}   ${if (Dev.isTv) "◀ ▶ turn" else "Swipe to turn"} the page"; scroll.scrollTo(0, 0)
     }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (e.action == KeyEvent.ACTION_DOWN) when (e.keyCode) {

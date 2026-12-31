@@ -8,6 +8,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 
+/** What to call this device on screen: "TV", "phone" or "tablet". */
+object Dev { @Volatile var name = "TV"; val isTv get() = name == "TV" }
+
 /** A file or folder, wherever it lives. All calls may block; never use them on the main thread. */
 interface Node {
     val name: String

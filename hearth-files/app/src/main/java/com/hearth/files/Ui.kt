@@ -58,20 +58,21 @@ fun Context.pill(ic: Int, label: String, sub: String? = null, normal: Int = Colo
     setOnClickListener { click() }
 }
 
-class Action(val icon: Int, val label: String, val sub: String? = null, val run: () -> Unit)
+/** [stay] keeps the panel open after choosing it. */
+class Action(val icon: Int, val label: String, val sub: String? = null, val stay: Boolean = false, val run: () -> Unit)
 
 object Sheets {
     private fun panel(a: Activity, title: String, message: String?, fill: LinearLayout.(Dialog) -> Unit): Dialog {
         val d = Dialog(a, R.style.Sheet)
         val col = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(a.dp(24), a.dp(30), a.dp(36), a.dp(30))
+            orientation = LinearLayout.VERTICAL; setPadding(a.dp(if (Dev.isTv) 24 else 12), a.dp(30), a.dp(if (Dev.isTv) 36 else 12), a.dp(30))
             addView(a.text(title, 20f, bold = true, lines = 3), lp(MATCH, WRAP, b = a.dp(if (message == null) 14 else 6), l = a.dp(12)))
             if (message != null) addView(a.text(message, 14f, C.dim), lp(MATCH, WRAP, b = a.dp(16), l = a.dp(12)))
             fill(d)
         }
         d.setContentView(FrameLayout(a).apply {
             setOnClickListener { d.dismiss() }; isFocusable = false
-            addView(ScrollView(a).apply { setBackgroundColor(C.rail); isFillViewport = true; isFocusable = false; addView(col) }, FrameLayout.LayoutParams(a.dp(380), MATCH, Gravity.END))
+            addView(ScrollView(a).apply { setBackgroundColor(C.rail); isFillViewport = true; isFocusable = false; addView(col) }, FrameLayout.LayoutParams(minOf(a.dp(380), a.resources.displayMetrics.widthPixels * 9 / 10), MATCH, Gravity.END))
         })
         d.window?.setLayout(MATCH, MATCH)
         if (!a.isFinishing) d.show()
@@ -79,7 +80,7 @@ object Sheets {
     }
 
     fun actions(a: Activity, title: String, message: String? = null, items: List<Action>) = panel(a, title, message) { d ->
-        items.forEach { x -> addView(a.pill(x.icon, x.label, x.sub) { d.dismiss(); x.run() }, lp(MATCH, WRAP, b = a.dp(2))) }
+        items.forEach { x -> addView(a.pill(x.icon, x.label, x.sub) { if (!x.stay) d.dismiss(); x.run() }, lp(MATCH, WRAP, b = a.dp(2))) }
         post { items.indices.firstOrNull()?.let { getChildAt(childCount - items.size)?.requestFocus() } }
     }
 

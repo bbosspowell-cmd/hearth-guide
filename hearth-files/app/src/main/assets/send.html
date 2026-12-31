@@ -12,12 +12,12 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}input:focus-vi
 #list>:last-child{border-bottom:0}#list b{font-weight:600}#list span:first-child,#list b{overflow-wrap:anywhere;min-width:0}small{color:var(--dim);white-space:nowrap}
 #where{color:var(--dim);margin:0 0 12px;overflow-wrap:anywhere}#err{color:#c0392b}.up{margin-top:10px}progress{width:100%;accent-color:var(--go)}
 </style></head><body><main><h1>Hearth Files</h1><p id="err" role="alert"></p>
-<form id="login" hidden><p>Enter the PIN shown on the TV.</p><input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="PIN"><button>Connect</button></form>
+<form id="login" hidden><p>Enter the PIN shown on the {device}.</p><input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="PIN"><button>Connect</button></form>
 <section id="app" hidden><p id="where"></p><div id="send"><input type="file" id="files" multiple><label class="pick" for="files">Send files to this folder</label></div><div id="ups" aria-live="polite"></div><div id="list"></div></section>
 </main><script>
 const $=i=>document.getElementById(i),trail=[];
 const fail=m=>$('err').textContent=m||'';
-async function load(){const cur=trail[trail.length-1];let r;try{r=await fetch('/list?dir='+encodeURIComponent(cur?cur.p:''))}catch(e){return fail("Can't reach the TV. Is Send files still open?")}
+async function load(){const cur=trail[trail.length-1];let r;try{r=await fetch('/list?dir='+encodeURIComponent(cur?cur.p:''))}catch(e){return fail("Can't reach the {device}. Is Send files still open?")}
  if(r.status==401){$('login').hidden=false;$('app').hidden=true;$('pin').focus();return}
  if(!r.ok)return fail(await r.text());fail();$('login').hidden=true;$('app').hidden=false;$('send').hidden=!cur;
  $('where').textContent=cur?trail.map(t=>t.n).join(' › '):'Choose where to look or send files.';
@@ -29,7 +29,7 @@ $('login').onsubmit=async e=>{e.preventDefault();const r=await fetch('/login',{m
 $('files').onchange=async e=>{const dir=trail[trail.length-1].p,all=[...e.target.files];e.target.value='';
  for(const f of all){const d=document.createElement('div'),t=document.createElement('div'),p=document.createElement('progress');d.className='up';t.textContent=f.name;p.max=1;p.value=0;d.append(t,p);$('ups').append(d);
   await new Promise(done=>{const x=new XMLHttpRequest();x.open('PUT','/put?dir='+encodeURIComponent(dir)+'&name='+encodeURIComponent(f.name));x.setRequestHeader('X-Hearth','1');
-   x.upload.onprogress=v=>{if(v.lengthComputable)p.value=v.loaded/v.total};x.onload=()=>{t.textContent=f.name+(x.status==200?': sent':': '+x.responseText);p.remove();done()};x.onerror=()=>{t.textContent=f.name+': connection lost, or the TV is out of space';p.remove();done()};x.send(f)})}
+   x.upload.onprogress=v=>{if(v.lengthComputable)p.value=v.loaded/v.total};x.onload=()=>{t.textContent=f.name+(x.status==200?': sent':': '+x.responseText);p.remove();done()};x.onerror=()=>{t.textContent=f.name+': connection lost, or the {device} is out of space';p.remove();done()};x.send(f)})}
  load()};
 load();
 </script></body></html>

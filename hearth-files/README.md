@@ -1,6 +1,6 @@
 # Hearth Files
 
-A free file manager for Android TV, made for the remote. No ads, no account, no tracking.
+A free file manager for Android TV and phones, made for the remote and for touch. No ads, no account, no tracking.
 Works on Android TV and Google TV with Android 8 or newer.
 
 ## Install it on the TV
@@ -23,7 +23,9 @@ You can also put `HearthFiles.apk` on a USB stick and open it with any file app 
 - **Online storage** (optional): Google Drive, Google Cloud Storage and Amazon S3.
 - See your biggest files, uninstall apps, and save a copy of an app's installer.
 
-Hold **OK** on a file, or press Menu, to see everything you can do with it.
+On a phone, **Share** sends files to Google Drive, email and other apps with no setup.
+
+Hold **OK** on a file (press and hold on a phone), or press Menu, to see everything you can do with it.
 
 ## Connect online storage
 
@@ -35,10 +37,10 @@ Hearth Files can only see files it uploaded itself, not the rest of your Drive.
 2. Search for **Google Drive API** and choose Enable.
 3. Open **Google Auth Platform**, fill in the app name and your email, and choose External. Under **Audience**, choose **Publish app**. If you skip this, Google signs the TV out every 7 days.
 4. Under **Clients**, create a client of type **TVs and Limited Input devices**, then download its JSON file.
-5. Use **Send files** to put that file on the TV. Keep its name, which starts with `client_secret`.
-6. On the TV, choose **Online storage**, **Connect**, **Google Drive**, and enter the code shown on your phone.
+5. For the TV, use **Send files** to put that file on it. Keep its name, which starts with `client_secret`. On a phone, you pick the file inside the app.
+6. In the app, choose **Online storage**, **Connect**, **Google Drive**, and enter the code shown on your phone.
 
-After it's connected you can delete the JSON file from the TV.
+After it's connected you can delete the JSON file.
 
 ### Amazon S3 (paid by use)
 

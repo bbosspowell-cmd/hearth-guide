@@ -21,7 +21,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 interface CloudNode : Node {
     /** Sends exactly [size] bytes, replacing any file with this name. */
     fun upload(src: InputStream, size: Long, sent: (Long) -> Unit)
-    override fun output(): OutputStream = throw IOException("Make this on the TV first, then copy it to online storage")
+    override fun output(): OutputStream = throw IOException("Make this on the ${Dev.name} first, then copy it to online storage")
 }
 
 internal object Http {
@@ -82,7 +82,7 @@ class S3(val key: String, private val secret: String, private val region: String
         throw Http.Bad(code, when {
             name == "InvalidAccessKeyId" || name == "SignatureDoesNotMatch" -> "The access key or secret key isn't right"
             name == "NoSuchBucket" -> "There's no bucket with that name"
-            name == "RequestTimeTooSkewed" -> "The TV's clock is wrong. Fix the date and time in Settings"
+            name == "RequestTimeTooSkewed" -> "The ${Dev.name}'s clock is wrong. Fix the date and time in Settings"
             code == 301 || code == 307 || name == "AuthorizationHeaderMalformed" -> "The bucket is in a different region"
             code == 403 -> "This key isn't allowed to do that"; code == 404 -> "The file isn't there any more"
             else -> "The storage service said no ($code $name)"
@@ -168,7 +168,7 @@ class Drive(private val id: String, private val secret: String, private val refr
     @Synchronized private fun token(): String {
         if (System.currentTimeMillis() > until) {
             val j = try { form("$auth/token", mapOf("client_id" to id, "client_secret" to secret, "refresh_token" to refresh, "grant_type" to "refresh_token")) }
-                catch (e: Http.Bad) { throw IOException("Google signed this TV out. Remove Google Drive and connect it again", e) }
+                catch (e: Http.Bad) { throw IOException("Google signed this ${Dev.name} out. Remove Google Drive and connect it again", e) }
             token = j.getString("access_token"); until = System.currentTimeMillis() + (j.optLong("expires_in", 3600) - 120) * 1000
         }
         return token
@@ -251,7 +251,11 @@ object Accounts {
     fun put(a: Account) = prefs.edit().putString(a.key, Servers.enc(a.v.toString())).apply()
     fun remove(a: Account) = prefs.edit().remove(a.key).apply()
 
-    /** Finds the sign-in file Google gives you to download, so nobody has to type it with a remote. */
-    fun googleFile(): Pair<String, String>? = Index.files().filter { it.name.startsWith("client_secret") && it.name.endsWith(".json") && it.size < 10_000 }.sortedByDescending { it.modified }
-        .firstNotNullOfOrNull { f -> runCatching { JSONObject(f.file.readText()).let { it.optJSONObject("installed") ?: it }.let { it.getString("client_id") to it.getString("client_secret") } }.getOrNull() }
+    private val setup get() = App.ctx.getSharedPreferences("google", android.content.Context.MODE_PRIVATE)
+    fun parseGoogle(t: String): Pair<String, String>? = runCatching { JSONObject(t).let { it.optJSONObject("installed") ?: it }.let { it.getString("client_id") to it.getString("client_secret") } }.getOrNull()
+    fun saveGoogle(t: String): Boolean { if (parseGoogle(t) == null) return false; setup.edit().putString("file", Servers.enc(t)).apply(); return true }
+
+    /** The sign-in file Google gives you to download: one that was picked, or any found on the drives. Nobody has to type it. */
+    fun googleFile(): Pair<String, String>? = setup.getString("file", null)?.let { parseGoogle(Servers.dec(it)) }
+        ?: Index.files().filter { it.name.startsWith("client_secret") && it.name.endsWith(".json") && it.size < 10_000 }.sortedByDescending { it.modified }.firstNotNullOfOrNull { f -> runCatching { f.file.readText() }.getOrNull()?.let { parseGoogle(it) } }
 }

@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -22,7 +23,11 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 class App : Application() {
-    override fun onCreate() { super.onCreate(); ctx = this }
+    override fun onCreate() {
+        super.onCreate(); ctx = this
+        val tv = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature("android.software.leanback")
+        Dev.name = if (tv) "TV" else if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
+    }
     companion object { lateinit var ctx: Context private set }
 }
 
@@ -44,7 +49,7 @@ object Drives {
     fun all(): List<Volume> {
         val sm = App.ctx.getSystemService(StorageManager::class.java)
         val out = LinkedHashMap<String, Volume>()
-        out[Environment.getExternalStorageDirectory().path] = Volume("This TV", Environment.getExternalStorageDirectory(), false)
+        out[Environment.getExternalStorageDirectory().path] = Volume("This ${Dev.name}", Environment.getExternalStorageDirectory(), false)
         if (Build.VERSION.SDK_INT >= 30) sm.storageVolumes.forEach { v ->
             val d = v.directory ?: return@forEach
             if (v.isRemovable && d.path !in out) out[d.path] = Volume(v.getDescription(App.ctx) ?: "USB drive", d, true)
