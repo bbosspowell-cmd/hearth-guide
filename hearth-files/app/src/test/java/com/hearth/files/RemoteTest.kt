@@ -65,7 +65,7 @@ class RemoteTest {
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
 
     @Test fun openFolderAndComeBack() {
-        assertEquals("Download", focused()[0]); press(KEYCODE_DPAD_DOWN); assertEquals("Movies", focused()[0]); shot("1-home")
+        assertEquals("Hearth Files TV", a.getString(R.string.app_name)); assertEquals("Download", focused()[0]); press(KEYCODE_DPAD_DOWN); assertEquals("Movies", focused()[0]); shot("1-home")
         press(KEYCODE_DPAD_CENTER); goTo("Episode 2", KEYCODE_DPAD_DOWN); press(KEYCODE_DPAD_DOWN); assertEquals("Episode 10.mp4", focused()[0]); press(KEYCODE_DPAD_DOWN); assertEquals("Episode 10.mp4", focused()[0])
         press(KEYCODE_BACK); assertEquals("Movies", focused()[0])
         press(KEYCODE_BACK); assertTrue(focused().toString(), focused()[0] == "This TV"); press(KEYCODE_DPAD_RIGHT); assertEquals("Movies", focused()[0])
@@ -133,7 +133,7 @@ class PhoneTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true); Index.invalidate()
         val root = Environment.getExternalStorageDirectory(); File(root, "Download").mkdirs(); File(root, "Pictures").mkdirs(); File(root, "Download/A fairly long holiday packing list name.txt").writeText("x")
         c = Robolectric.buildActivity(MainActivity::class.java).setup(); settle()
-        assertNotNull(on("This phone")); assertNull(on("Online storage")); shot("p1-home")
+        assertEquals("Hearth Files Phone", c.get().getString(R.string.app_name)); assertNotNull(on("This phone")); assertNull(on("Online storage")); shot("p1-home")
         tap("Download"); row("A fairly long holiday packing list name.txt").performLongClick(); settle(); shot("p2-menu"); tap("Share")
         assertEquals(android.content.Intent.ACTION_CHOOSER, shadowOf(c.get()).nextStartedActivity.action)
         c.get().onBackPressedDispatcher.onBackPressed(); settle(); assertNotNull(on("Pictures"))

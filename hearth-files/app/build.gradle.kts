@@ -20,8 +20,8 @@ android {
         // Kept at 29 on purpose: many TVs have no "All files access" screen, and at 29 a single
         // "Allow" pop-up gives a file manager full access on every Android version.
         targetSdk = 29
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
     signingConfigs {
         if (keys.containsKey("storeFile")) create("release") {
