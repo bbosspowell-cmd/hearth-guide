@@ -1,0 +1,11 @@
+# jcifs and BouncyCastle look classes up by name.
+-keep class jcifs.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
+-dontwarn javax.servlet.**
+-dontwarn javax.naming.**
+-dontwarn org.ietf.jgss.**
+-dontwarn javax.security.auth.**
+-dontwarn org.slf4j.**
+-dontwarn org.bouncycastle.**
+-dontwarn jcifs.**

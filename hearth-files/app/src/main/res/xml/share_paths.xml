@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files are shared one at a time, only when the user picks "Open with" or installs an APK. -->
+<paths xmlns:tools="http://schemas.android.com/tools">
+    <external-path name="internal" path="." />
+    <root-path name="drives" path="storage" tools:ignore="UnusedAttribute" />
+    <cache-path name="cache" path="open" />
+</paths>
